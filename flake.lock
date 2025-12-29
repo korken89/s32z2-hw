@@ -1,0 +1,48 @@
+{
+  "nodes": {
+    "ks-nix-utils": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1764332981,
+        "narHash": "sha256-miX1N7ikxSwD39CMT5veWJGWQUe6hzftMf3csfCQiVY=",
+        "owner": "kiteshield-ab",
+        "repo": "nix-utils",
+        "rev": "fc700c2e90e58bd6dc7dc2eeecdd8a7e909090fc",
+        "type": "gitlab"
+      },
+      "original": {
+        "owner": "kiteshield-ab",
+        "repo": "nix-utils",
+        "type": "gitlab"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1764242076,
+        "narHash": "sha256-sKoIWfnijJ0+9e4wRvIgm/HgE27bzwQxcEmo2J/gNpI=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "2fad6eac6077f03fe109c4d4eb171cf96791faa4",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "ks-nix-utils": "ks-nix-utils",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
