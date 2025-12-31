@@ -24,14 +24,20 @@ SYSTEM_PINS = {
     'POR_B', 'RESET_B', 'F_RES_B', 'FTEST'
 }
 
+# Clock pins go to SYSTEM (too few for separate unit)
 CLK_PINS = {
     'EXTAL', 'XTAL', 'CLKOUT_1', 'CLKOUT_4',
     'LVDS_TEST_CLK_P', 'LVDS_TEST_CLK_N'
 }
 
-# BOOT unit: boot mode config, PMIC, and RCON pins
+# SYSTEM unit also includes boot mode pins (too few for separate unit)
 BOOT_PINS = {
-    'BOOTMOD_0', 'BOOTMOD_1', 'PMIC_SENSE', 'ERR_0'
+    'BOOTMOD_0', 'BOOTMOD_1'
+}
+
+# These go to SYSTEM as well
+SYSTEM_PINS_EXTRA = {
+    'PMIC_SENSE', 'ERR_0'
 }
 
 # Prefixes for RCON pins (to match RCON_xxx patterns)
@@ -90,23 +96,24 @@ def direction_to_type(direction: str) -> str:
 
 
 def get_special_unit(signal_name: str) -> str | None:
-    """Check if signal belongs to a special unit (SYSTEM, CLK, BOOT)."""
+    """Check if signal belongs to a special unit (SYSTEM)."""
     # Check exact matches first
     if signal_name in SYSTEM_PINS:
         return 'SYSTEM'
+    # Clock pins go to SYSTEM (too few for separate unit)
     if signal_name in CLK_PINS:
-        return 'CLK'
-    if signal_name in BOOT_PINS:
-        return 'BOOT'
+        return 'SYSTEM'
+    # BOOTMOD and related pins go to SYSTEM (too few for separate unit)
+    if signal_name in BOOT_PINS or signal_name in SYSTEM_PINS_EXTRA:
+        return 'SYSTEM'
 
     # Check for prefix matches (e.g., TMS_O matches TMS)
     for sys_pin in SYSTEM_PINS:
         if signal_name.startswith(sys_pin + '_') or signal_name.startswith(sys_pin + '['):
             return 'SYSTEM'
 
-    # Check for RCON prefix
-    if signal_name.startswith(RCON_PREFIX):
-        return 'BOOT'
+    # RCON is embedded in pin name, not used for unit assignment
+    # (handled separately in generate_csv)
 
     return None
 
@@ -273,18 +280,35 @@ def format_pin_name(pad_name: str, functions: list) -> str:
 
     'prefix' -> PAD_000:GPIO[0]/PAD_000:LIN_0_TX/... (PAD context on each alternate)
     'first'  -> PAD_000/GPIO[0]/LIN_0_TX/... (PAD only as first element)
+
+    If an RCON function exists, it's embedded in the pad name: PAD_000[RCON18]:...
     """
+    # Extract RCON function if present (it's a boot-sample property, not an alternate)
+    rcon_func = None
+    other_functions = []
+    for f in functions:
+        if f.startswith(RCON_PREFIX):
+            rcon_func = f
+        else:
+            other_functions.append(f)
+
+    # Build pad name with RCON suffix if present
+    if rcon_func:
+        pad_with_rcon = f"{pad_name}[{rcon_func}]"
+    else:
+        pad_with_rcon = pad_name
+
     # Add functions (GPIO first if present)
-    gpio_funcs = [f for f in functions if f.startswith('GPIO')]
-    other_funcs = [f for f in functions if not f.startswith('GPIO')]
+    gpio_funcs = [f for f in other_functions if f.startswith('GPIO')]
+    other_funcs = [f for f in other_functions if not f.startswith('GPIO')]
     all_funcs = gpio_funcs + other_funcs
 
     if PIN_NAME_FORMAT == 'prefix':
-        # Prefix each function with PAD_xxx:
-        parts = [f"{pad_name}:{func}" for func in all_funcs]
+        # Prefix each function with PAD_xxx[RCONyy]:
+        parts = [f"{pad_with_rcon}:{func}" for func in all_funcs]
     else:
         # PAD as first element, then functions
-        parts = [pad_name] + all_funcs
+        parts = [pad_with_rcon] + all_funcs
 
     return '/'.join(parts)
 
@@ -337,13 +361,10 @@ def generate_csv(package: str, io_data: dict, supply_pins: list, misc_pins: list
                 unit = 'LFAST'
             elif 'AUR' in port or 'AURORA' in port:
                 unit = 'AURORA'
-            elif 'LVDS' in port or 'EXTAL' in port or 'XTAL' in port:
-                unit = 'CLK'
-            elif port.startswith(RCON_PREFIX):
-                unit = 'BOOT'
             elif 'DDR' in port:
                 unit = 'DDR'
             else:
+                # Clock pins (LVDS, EXTAL, XTAL), RCON, and others go to SYSTEM
                 unit = 'SYSTEM'
 
             lines.append(f"{pin},{name},{unit},{misc['type']}")
@@ -359,16 +380,30 @@ def generate_csv(package: str, io_data: dict, supply_pins: list, misc_pins: list
         # Format the name with all functions
         name = format_pin_name(pad_name, pad_data['functions'])
 
-        # Determine unit - check special functions first
-        unit = None
-        for func in pad_data['functions']:
-            special = get_special_unit(func)
-            if special:
-                unit = special
-                break
+        # Determine unit - power domain takes priority for interface pins
+        domain_unit = domain_to_unit(pad_data['domain'])
 
-        if not unit:
-            unit = domain_to_unit(pad_data['domain'])
+        # For interface pins (ETH, QSPI, LFAST), use power domain
+        # RCON is now embedded in pin name, not used for unit assignment
+        if domain_unit in ('ETH_0', 'ETH_1', 'QSPI_0', 'QSPI_1', 'LFAST'):
+            unit = domain_unit
+        else:
+            # Check special functions for non-interface pins (excluding RCON)
+            unit = None
+            for func in pad_data['functions']:
+                if func.startswith(RCON_PREFIX):
+                    continue  # RCON is in pin name, not for unit assignment
+                special = get_special_unit(func)
+                if special:
+                    unit = special
+                    break
+                # Check for LFAST function - move to LFAST unit
+                if 'LFAST' in func:
+                    unit = 'LFAST'
+                    break
+
+            if not unit:
+                unit = domain_unit
 
         # Determine pin type
         pin_type = direction_to_type(pad_data['direction'])
