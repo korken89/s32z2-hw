@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "S32Z2")(type "KiCad")(uri "${KIPRJMOD}/S32Z2_BGA400.kicad_sym")(options "")(descr ""))
+)

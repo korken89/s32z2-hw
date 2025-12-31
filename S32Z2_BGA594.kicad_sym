@@ -24,7 +24,7 @@
 				(justify right)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "s32z2:BGA-594_25x25_21.0x21.0mm"
 			(at -33.02 48.26 0)
 			(effects
 				(font
