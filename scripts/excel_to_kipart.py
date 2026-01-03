@@ -313,6 +313,9 @@ def format_pin_name(pad_name: str, functions: list) -> str:
     return '/'.join(parts)
 
 
+IO_UNIT_SIZE = 32  # Target size for merged IO units
+
+
 def generate_csv(package: str, io_data: dict, supply_pins: list, misc_pins: list) -> str:
     """Generate KiPart CSV content for a package."""
 
@@ -370,6 +373,9 @@ def generate_csv(package: str, io_data: dict, supply_pins: list, misc_pins: list
             lines.append(f"{pin},{name},{unit},{misc['type']}")
 
     # 3. Add IO pins grouped by unit
+    # Collect IO_x pins separately for merging
+    io_pins = []  # List of (pin, name, pin_type) for generic IO pins
+
     for pad_name, pad_data in sorted(io_data.items()):
         pin = pad_data[bga_key]
         if not pin or pin in used_pins:
@@ -408,7 +414,27 @@ def generate_csv(package: str, io_data: dict, supply_pins: list, misc_pins: list
         # Determine pin type
         pin_type = direction_to_type(pad_data['direction'])
 
-        lines.append(f'{pin},{name},{unit},{pin_type}')
+        # Collect IO_x pins for merging, add others directly
+        if unit.startswith('IO_'):
+            io_pins.append((pin, name, pin_type))
+        else:
+            lines.append(f'{pin},{name},{unit},{pin_type}')
+
+    # 4. Merge IO pins into IO_1, IO_2, etc. with IO_UNIT_SIZE pins each
+    # Overflow goes to the last numbered unit (not a separate small unit)
+    if io_pins:
+        num_full_units = len(io_pins) // IO_UNIT_SIZE
+        num_units = max(1, num_full_units)  # At least 1 unit
+        last_unit_start = (num_units - 1) * IO_UNIT_SIZE
+
+        for i, (pin, name, pin_type) in enumerate(io_pins):
+            # First (num_units-1) units get IO_UNIT_SIZE pins, last unit gets the rest
+            if i < last_unit_start:
+                unit_index = i // IO_UNIT_SIZE
+            else:
+                unit_index = num_units - 1
+            unit = f'IO_{unit_index + 1}'
+            lines.append(f'{pin},{name},{unit},{pin_type}')
 
     # Add blank line to terminate part
     lines.append('')
